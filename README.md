@@ -1,111 +1,99 @@
 # Home Assistant Card for Public Transport Victoria
 
-A custom Home Assistant card for the Lovelace theme to show next available trains from a specific station .
-To be used with the Home Assistant integration public_transport_victoria (https://github.com/bremor/public_transport_victoria)
+A custom Home Assistant dashboard card that shows the next departures from a Public Transport Victoria (PTV) stop, with live delays when PTV has them. It works with trains, trams and buses.
 
-[![License][license-shield]](LICENSE.md)
+It reads the sensors created by the [public_transport_victoria](https://github.com/bremor/public_transport_victoria) integration, which you need to install and set up first. The card is written for version 0.8 of the integration.
 
+[![License][license-shield]](LICENSE)
 [![hacs][hacs-badge]][hacs-url]
 [![release][release-badge]][release-url]
 ![downloads][downloads-badge]
-![build][build-badge]
 
-<!-- <a href="https://www.buymeacoffee.com/jedimeat" target="_blank"><img src="https://www.buymeacoffee.com/assets/img/custom_images/white_img.png" alt="Buy Me A Coffee" style="height: auto !important;width: auto !important;" ></a>-->
+![Card showing a delayed next service, followed by one on-time and three scheduled services](https://raw.githubusercontent.com/lkloeppel/home-assistant-public-transport-victoria-card/master/screenshot.png)
 
+## Usage
 
-![alt text](https://raw.githubusercontent.com/lkloeppel/home-assistant-public-transport-victoria-card/master/screenshot.png) 
+The integration creates five sensors for each stop you set up, one per upcoming departure, with entity IDs ending in `_0` to `_4`. Point the card at the first one (`_0`). The card reads the other four itself to fill in **Next services**.
 
-Based on the community driven boilerplate of best practices for Home Assistant Lovelace custom cards (Boilerplate Card by [@iantrich](https://www.github.com/iantrich) https://github.com/custom-cards/boilerplate-card)
+Add the card to a dashboard with the manual (YAML) card editor:
 
-Inspiration and initial code from on  [@crismc](https://github.com/crismc/homeassistant_nationalrailtimes_lovelace)
+```yaml
+type: custom:public-transport-victoria-card
+entity: sensor.williamstown_line_to_city_flinders_street_from_seddon_station_0
+```
 
 ## Options
 
-| Name                 | Type    | Requirement  | Description                                            | Default             |
-| ---------------------| ------- | ------------ | -------------------------------------------------------| ------------------- |
-| type                 | string  | **Required** | `custom:public-transport-victoria-card`                |                     |
-| entity               | string  | **Required** | Home Assistant entity ID.                              |                     |
-| name                 | string  | **Optional** | Card title                                             | `none`              |
-| show_status          | string  | **Optional** | Show service status (e.g. On Time, Delayed etc)        | `true`              |
-| show_last_updated    | string  | **Optional** | Show when the service last communicated with the AP    | `true`              |
-| show_next_services   | string  | **Optional** | Show the preview of the next services                  | `true`              |
+| Name                 | Type    | Requirement  | Description                                                                | Default                          |
+| -------------------- | ------- | ------------ | -------------------------------------------------------------------------- | -------------------------------- |
+| `type`               | string  | **Required** | `custom:public-transport-victoria-card`                                    |                                  |
+| `entity`             | string  | **Required** | The first departure sensor (ending in `_0`)                                |                                  |
+| `name`               | string  | **Optional** | Card title                                                                 | Sensor name, without the number  |
+| `show_status`        | boolean | **Optional** | Show the status alert for the next service (on time, delayed and so on)   | `true`                           |
+| `show_last_updated`  | boolean | **Optional** | Show when the configured sensor (`_0`) last changed                        | `true`                           |
+| `show_next_services` | boolean | **Optional** | Show up to four more departures under the next service                     | `true`                           |
 
 ## Service status
 
-Requires `public_transport_victoria` 0.8 or later. The status shown for each departure comes from the sensor's `scheduled_departure_utc` and `estimated_departure_utc` attributes:
+The status shown for each departure comes from the sensor's `scheduled_departure_utc` and `estimated_departure_utc` attributes:
 
-| Status    | Meaning                                                                              |
-| --------- | ------------------------------------------------------------------------------------ |
-| On time   | PTV is tracking the service live and the estimate matches the timetable              |
-| Delayed   | The live estimate is later than the timetable (shown as `+N` minutes)                |
-| Early     | The live estimate is earlier than the timetable (shown as `-N` minutes)              |
-| Scheduled | PTV has no live data for the service yet, so only the timetabled time is known       |
-| Live      | PTV is tracking the service live but sent no timetabled time to compare against      |
+| Status    | Meaning                                                                         |
+| --------- | ------------------------------------------------------------------------------- |
+| On time   | PTV is tracking the service live and the estimate matches the timetable         |
+| Delayed   | The live estimate is later than the timetable (shown as `+N` minutes)           |
+| Early     | The live estimate is earlier than the timetable (shown as `-N` minutes)         |
+| Scheduled | PTV has no live data for the service yet, so only the timetabled time is known  |
+| Live      | PTV is tracking the service live but sent no timetabled time to compare against |
 
-PTV usually only sends live estimates for services departing within the next few minutes, so later departures normally show as **Scheduled**. Express services (the integration's `is_express` attribute) get an **Express** badge.
+PTV usually only sends live estimates for the next few departures, so later ones normally show as **Scheduled** until PTV starts tracking them. Express services get an **Express** badge.
 
-The integration only polls PTV every 10 minutes, so the card hides services that have already left (more than a minute past their expected departure) and moves the next one up. Point `entity` at the first sensor (the one ending in `_0`) so the card can read the other four. The integration doesn't report cancellations, so the card never shows a service as cancelled.
+The integration polls PTV every 10 minutes. Between polls, the card hides services that left more than a minute ago and moves the next one up. If the integration can't reach PTV, the card shows "Departure data is unavailable".
 
-## Install via HACS
+The integration doesn't report cancellations, so the card can't show a service as cancelled.
 
-The easiest way to install this frontend card is to install via HACS:
+## Install with HACS
 
-1) Simply go to HACS in your Home Assistant
-2) Select 'Frontend'
-3) In the top right of the screen, select the 3 dots and choose 'Custom repositories'
-4) For the repository field enter 'https://github.com/lkloeppel/home-assistant-public-transport-victoria-card'
-5) Choose 'Lovelace' as the category
-6) Add
-7) Restart your HomeAssistant
-8) Explore & Download Repositories (depending on your version of Home Assistant)
-9) Search for 'Public Transport Victoria'
-10) Enjoy
+1. In Home Assistant, open **HACS**.
+2. Open the menu (⋮) in the top right and choose **Custom repositories**.
+3. Enter `https://github.com/lkloeppel/home-assistant-public-transport-victoria-card` as the repository and choose **Dashboard** as the type, then select **Add**.
+4. Search HACS for **Public Transport Victoria Card**, open it and select **Download**.
+5. Refresh your browser so the dashboard loads the card.
 
-## Installing the card from source
+## Install manually
 
-### Step 1
+1. Download `card.js` from the [latest release][release-url].
+2. Copy it to `<config>/www/public-transport-victoria-card/card.js` on your Home Assistant instance. Create the folders if they don't exist. If you had to create `www`, restart Home Assistant.
+3. Go to **Settings → Dashboards**, open the menu (⋮) in the top right and choose **Resources**. If you don't see **Resources**, turn on **Advanced mode** in your user profile.
+4. Select **Add resource** and enter:
+   - URL: `/local/public-transport-victoria-card/card.js`
+   - Resource type: **JavaScript module**
+5. Refresh your browser.
 
-Clone the repository to your machine
+## Build from source
 
-### Step 2
+You need Node.js 18 or later and Yarn 1.
 
-Install necessary modules (verified to work in node 8.x)
-`yarn install`
+```bash
+yarn install
+yarn build
+```
 
-### Step 3
+This lints the code and writes `dist/card.js`. Install that file using the manual steps above, from step 2.
 
-Do a test lint & build on the project. You can see available scripts in the package.json
-`yarn build`
+To publish a release, attach `dist/card.js` and `dist/card.js.LICENSE.txt` to the GitHub release. HACS downloads `card.js` from the release, and `dist/` isn't committed.
 
-### Step 4
+## Credits
 
-Copy content of <project_dir>/dist to your Home Assistant instance <config>/www/public-transport-victoria-card
-If directories do not exist, create them.
+Based on the [Boilerplate Card](https://github.com/custom-cards/boilerplate-card) by [@iantrich](https://www.github.com/iantrich), the community template for Home Assistant custom cards.
 
-### Step 5
-Go to Settings > Dashboards, click the three dots menu in the top right and select Resources.
-If you do not have the three dots, you will need to temporarily enable "Advanced Mode" within Profile
-
-### Step 6
-Choose "Add Resource" and enter the following:
-   URL: /local/public-transport-victoria/card.js
-   Resource Type: JavaScript Module
-
-### Step 7
-If you created the <config>/www directory, restart Home Assistant (Developer Tools > Restart)
+Inspiration and initial code from [@crismc](https://github.com/crismc)'s [National Rail Times card](https://github.com/crismc/homeassistant_nationalrailtimes_lovelace).
 
 <!-- Badges -->
-[license-shield]: https://img.shields.io/github/license/custom-cards/boilerplate-card.svg?style=for-the-badge
+[license-shield]: https://img.shields.io/github/license/lkloeppel/home-assistant-public-transport-victoria-card?style=flat-square
 [hacs-url]: https://github.com/hacs/integration
-[hacs-badge]: https://img.shields.io/badge/hacs-default-orange.svg?style=flat-square
+[hacs-badge]: https://img.shields.io/badge/hacs-custom-orange.svg?style=flat-square
 [release-badge]: https://img.shields.io/github/v/release/lkloeppel/home-assistant-public-transport-victoria-card?style=flat-square
 [downloads-badge]: https://img.shields.io/github/downloads/lkloeppel/home-assistant-public-transport-victoria-card/total?style=flat-square
-[build-badge]: https://img.shields.io/github/workflow/status/crismc/home-assistant-public-transport-victoria-card/Build?style=flat-square
 
 <!-- References -->
-
-[home-assistant]: https://www.home-assistant.io/
-[home-assitant-theme-docs]: https://www.home-assistant.io/integrations/frontend/#defining-themes
-[hacs]: https://hacs.xyz
-[ui-lovelace-minimalist]: https://ui-lovelace-minimalist.github.io/UI/
-[release-url]: https://github.com/lkloeppel/home-assistant-public-transport-victoria-card/releases
+[release-url]: https://github.com/lkloeppel/home-assistant-public-transport-victoria-card/releases/latest
