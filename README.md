@@ -40,8 +40,11 @@ Requires `public_transport_victoria` 0.8 or later. The status shown for each dep
 | Delayed   | The live estimate is later than the timetable (shown as `+N` minutes)                |
 | Early     | The live estimate is earlier than the timetable (shown as `-N` minutes)              |
 | Scheduled | PTV has no live data for the service yet, so only the timetabled time is known       |
+| Live      | PTV is tracking the service live but sent no timetabled time to compare against      |
 
 PTV usually only sends live estimates for services departing within the next few minutes, so later departures normally show as **Scheduled**. Express services (the integration's `is_express` attribute) get an **Express** badge.
+
+The integration only polls PTV every 10 minutes, so the card hides services that have already left (more than a minute past their expected departure) and moves the next one up. Point `entity` at the first sensor (the one ending in `_0`) so the card can read the other four. The integration doesn't report cancellations, so the card never shows a service as cancelled.
 
 ## Install via HACS
 

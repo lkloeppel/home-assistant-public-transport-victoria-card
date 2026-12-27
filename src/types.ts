@@ -38,4 +38,4 @@ export interface PublicTransportVictoriaAttributes {
   stop_id: number;
 }
 
-export type ServiceStatus = 'on-time' | 'delayed' | 'early' | 'scheduled';
+export type ServiceStatus = 'on-time' | 'delayed' | 'early' | 'scheduled' | 'live';
