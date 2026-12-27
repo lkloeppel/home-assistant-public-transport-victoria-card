@@ -1,7 +1,18 @@
 import { HomeAssistant, hasConfigOrEntityChanged } from 'custom-card-helpers';
 import { CSSResultGroup, LitElement, PropertyValues, TemplateResult, css, html } from 'lit';
 import { property, state } from 'lit/decorators.js';
-import { PublicTransportVictoriaAttributes, PublicTransportVictoriaCardConfig } from './types';
+import {
+  PublicTransportVictoriaAttributes,
+  PublicTransportVictoriaCardConfig,
+  ServiceStatus
+} from './types';
+
+const STATUS_LABELS: Record<ServiceStatus, string> = {
+  'on-time': 'On time',
+  delayed: 'Delayed',
+  early: 'Early',
+  scheduled: 'Scheduled'
+};
 
 class PublicTransportVictoriaCard extends LitElement {
   @property({ attribute: false }) accessor hass!: HomeAssistant;
@@ -43,7 +54,11 @@ class PublicTransportVictoriaCard extends LitElement {
     return null;
   }
 
-  private formatTime(datetime: string): string {
+  private formatTime(datetime: string | null | undefined): string {
+    if (!datetime) {
+      return '';
+    }
+
     const date = new Date(datetime);
 
     const padTime = (time: number) => {
@@ -53,6 +68,17 @@ class PublicTransportVictoriaCard extends LitElement {
     return `${padTime(date.getHours())}:${padTime(date.getMinutes())}`;
   }
 
+  /** The best known departure time: the scheduled one, else the live estimate. */
+  private getDepartureTime(entity): string | null {
+    const attributes = this.getResponseAttributes(entity);
+
+    return attributes?.scheduled_departure_utc || attributes?.estimated_departure_utc || null;
+  }
+
+  /**
+   * Minutes between the live estimate and the timetable: positive when late,
+   * negative when early. Null when either time is missing.
+   */
   private getDelayedTimeInMinutes(entity): number | null {
     const attributes = this.getResponseAttributes(entity);
 
@@ -64,27 +90,49 @@ class PublicTransportVictoriaCard extends LitElement {
 
     const estimatedTime = new Date(attributes.estimated_departure_utc);
 
-    const diffInMinutes = Math.floor(
-      (estimatedTime.valueOf() - scheduledTime.valueOf()) / 1000 / 60
-    );
-
-    return diffInMinutes;
+    return Math.round((estimatedTime.valueOf() - scheduledTime.valueOf()) / 1000 / 60);
   }
 
-  private getStatus(entity): 'on-time' | 'delayed' | 'cancelled' | null {
-    const attributes = this.getResponseAttributes(entity);
-
-    if (!attributes?.scheduled_departure_utc) {
+  /**
+   * PTV only sends an estimated departure while a service is tracked live, so
+   * a missing estimate means "timetabled, no live data yet", not "cancelled".
+   */
+  private getStatus(entity): ServiceStatus | null {
+    if (!this.getDepartureTime(entity)) {
       return null;
     }
 
-    if (!attributes.estimated_departure_utc) {
-      return 'cancelled';
+    const delay = this.getDelayedTimeInMinutes(entity);
+
+    if (delay === null) {
+      return 'scheduled';
     }
 
-    const delayTimeInMinutes = this.getDelayedTimeInMinutes(entity);
+    if (delay > 0) {
+      return 'delayed';
+    }
 
-    return delayTimeInMinutes === 0 ? 'on-time' : 'delayed';
+    return delay < 0 ? 'early' : 'on-time';
+  }
+
+  private _renderDelay(entity, className: string): TemplateResult | string {
+    const status = this.getStatus(entity);
+
+    const delay = this.getDelayedTimeInMinutes(entity);
+
+    if (!delay || (status !== 'delayed' && status !== 'early')) {
+      return '';
+    }
+
+    return html`<div class="${className} ${className}--${status}">
+      <div class="delay-label">${delay > 0 ? `+${delay}` : delay}</div>
+    </div>`;
+  }
+
+  private _renderExpress(entity): TemplateResult | string {
+    return this.getResponseAttributes(entity)?.is_express
+      ? html`<span class="express-badge">Express</span>`
+      : '';
   }
 
   private getNextServices(entityName: string): any[] | null {
@@ -119,23 +167,18 @@ class PublicTransportVictoriaCard extends LitElement {
     return html`<div class="next-services">
       Next services:
       ${nextServices.map(service => {
-        const attributes = this.getResponseAttributes(service)!;
-
         const status = this.getStatus(service);
 
-        const delay = this.getDelayedTimeInMinutes(service);
+        if (!status) {
+          return '';
+        }
 
         return html`
           <div class="next-service">
-            <div class="next-service-time">
-              ${this.formatTime(attributes?.scheduled_departure_utc)}
-            </div>
-            ${status === 'delayed' && delay
-              ? html`<div class="service-delayed">
-                  <div class="delay-label">+${delay}</div>
-                </div>`
-              : ''}
-            <div class="next-service-status service-status-${status}">${status}</div>
+            ${this._renderExpress(service)}
+            <div class="next-service-time">${this.formatTime(this.getDepartureTime(service))}</div>
+            ${this._renderDelay(service, 'service-delay')}
+            <div class="next-service-status service-status-${status}">${STATUS_LABELS[status]}</div>
           </div>
         `;
       })}
@@ -155,19 +198,11 @@ class PublicTransportVictoriaCard extends LitElement {
     }
 
     if (attributes?.estimated_departure_utc) {
-      const status = this.getStatus(entity);
-
-      const delay = this.getDelayedTimeInMinutes(entity);
-
       arrival = html` <div class="train-times__col">
         <div class="train-times__title">Actual</div>
         <div class="train-times__time">
           ${this.formatTime(attributes?.estimated_departure_utc)}
-          ${status === 'delayed' && delay
-            ? html`<div class="train-time-delayed">
-                <div class="delay-label">+${delay}</div>
-              </div>`
-            : ''}
+          ${this._renderDelay(entity, 'train-time-delay')}
         </div>
       </div>`;
     }
@@ -184,16 +219,24 @@ class PublicTransportVictoriaCard extends LitElement {
       return;
     }
 
-    if (status === 'cancelled') {
-      return html`<ha-alert alert-type="error">Next service is suspended</ha-alert>`;
+    const express = this.getResponseAttributes(entity)?.is_express ? ' (express)' : '';
+
+    if (status === 'scheduled') {
+      return html`<ha-alert alert-type="info">
+        Next service${express} is scheduled, no live data yet</ha-alert
+      >`;
     }
 
     if (status === 'delayed') {
-      return html`<ha-alert alert-type="warning">Next service is delayed</ha-alert>`;
+      return html`<ha-alert alert-type="warning">Next service${express} is delayed</ha-alert>`;
+    }
+
+    if (status === 'early') {
+      return html`<ha-alert alert-type="info">Next service${express} is running early</ha-alert>`;
     }
 
     return html`<ha-alert alert-type="success">
-      <ha-icon class="title_icon" icon="mdi:bus-clock"></ha-icon>On time</ha-alert
+      <ha-icon class="title_icon" icon="mdi:bus-clock"></ha-icon>On time${express}</ha-alert
     >`;
   }
 
@@ -319,20 +362,42 @@ class PublicTransportVictoriaCard extends LitElement {
         padding: 10px;
       }
 
-      .service-delayed,
-      .train-time-delayed {
+      .service-delay,
+      .train-time-delay {
         padding-left: 4px;
+      }
+
+      .service-delay--delayed,
+      .train-time-delay--delayed {
         color: var(--warning-color);
+      }
+
+      .service-delay--early,
+      .train-time-delay--early {
+        color: var(--info-color);
       }
 
       .next-service-status {
         margin-left: 20px;
-        text-transform: capitalize;
-        width: 60px;
+        width: 80px;
       }
 
-      .service-status-cancelled {
-        color: var(--error-color);
+      .service-status-scheduled {
+        color: var(--secondary-text-color);
+      }
+
+      .service-status-early {
+        color: var(--info-color);
+      }
+
+      .express-badge {
+        margin-right: auto;
+        padding: 0 6px;
+        border-radius: 4px;
+        font-size: 12px;
+        line-height: 18px;
+        color: var(--text-primary-color);
+        background: var(--primary-color);
       }
 
       .service-status-on-time {

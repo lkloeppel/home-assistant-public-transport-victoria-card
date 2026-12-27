@@ -30,6 +30,19 @@ Inspiration and initial code from on  [@crismc](https://github.com/crismc/homeas
 | show_last_updated    | string  | **Optional** | Show when the service last communicated with the AP    | `true`              |
 | show_next_services   | string  | **Optional** | Show the preview of the next services                  | `true`              |
 
+## Service status
+
+Requires `public_transport_victoria` 0.8 or later. The status shown for each departure comes from the sensor's `scheduled_departure_utc` and `estimated_departure_utc` attributes:
+
+| Status    | Meaning                                                                              |
+| --------- | ------------------------------------------------------------------------------------ |
+| On time   | PTV is tracking the service live and the estimate matches the timetable              |
+| Delayed   | The live estimate is later than the timetable (shown as `+N` minutes)                |
+| Early     | The live estimate is earlier than the timetable (shown as `-N` minutes)              |
+| Scheduled | PTV has no live data for the service yet, so only the timetabled time is known       |
+
+PTV usually only sends live estimates for services departing within the next few minutes, so later departures normally show as **Scheduled**. Express services (the integration's `is_express` attribute) get an **Express** badge.
+
 ## Install via HACS
 
 The easiest way to install this frontend card is to install via HACS:
